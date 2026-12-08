@@ -21,9 +21,9 @@ const DASHES = {   // 以線寬為單位
 const DASH_NAMES = { solid:'實線', dash:'虛線', dot:'點線', dashdot:'一長一短', dashdotdot:'一長二短' };
 const ARROW_NAMES = { none:'無', end:'終點', both:'兩端' };
 const DEFAULT_PRESETS = [
-  { name:'紅色虛線', key:'D', color:'#e53935', width:4, dash:'dash', arrow:'none' },
-  { name:'紅色箭頭', key:'P', color:'#e53935', width:4, dash:'solid', arrow:'end' },
-  { name:'藍色點線', key:'E', color:'#1e88e5', width:3, dash:'dot', arrow:'none' },
+  { name:'紅色虛線', key:'D', color:'#e53935', width:4, dash:'dash', arrow:'none', opacity:100 },
+  { name:'紅色箭頭', key:'P', color:'#e53935', width:4, dash:'solid', arrow:'end', opacity:100 },
+  { name:'藍色點線', key:'E', color:'#1e88e5', width:3, dash:'dot', arrow:'none', opacity:100 },
 ];
 const SHAPE_NAMES = {
   circle:'圓形', half:'半邊異色圓', dot:'圓內小圓', hexagon:'六角形', square:'方形',
@@ -98,8 +98,9 @@ function migrateLabelStore() {
   } catch (err) { /* 禁止存取時沒有舊資料可轉 */ }
 }
 
-const settings = { color:'#e53935', width:4, dash:'dash', arrow:'none', sens:4, snap:true, siteWrap:'front' };
+const settings = { color:'#e53935', width:4, dash:'dash', arrow:'none', opacity:100, sens:4, snap:true, siteWrap:'front' };
 let presets = loadList(PRESET_STORE, DEFAULT_PRESETS);
+presets.forEach(p => { if (p.opacity == null) p.opacity = 100; });   // 舊資料沒有透明度＝不透明
 let symbols = loadList(SYMBOL_STORE, DEFAULT_SYMBOLS);
 migrateLabelStore();
 let textStyles = loadList(TEXT_STYLE_STORE, DEFAULT_TEXT_STYLES);
@@ -116,7 +117,7 @@ let cur = -1;
 // 以下為目前照片的工作狀態，切換照片時存回 photos[cur]
 let img = null;
 let unit = 1;              // 線寬/字級的單位：原圖長邊的 1/1000，讓螢幕預覽與匯出比例一致
-let items = [];            // {type:'line', pts:[{x,y}], color, width, dash, arrow} | {type:'text', x, y, text（可多行）, color, size, stroke, box, align?, angle?}
+let items = [];            // {type:'line', pts:[{x,y}], color, width, dash, arrow, opacity} | {type:'text', x, y, text（可多行）, color, size, stroke, box, align?, angle?}
                            // | {type:'symbol', x, y, angle, shape, fill, color, size, label}
 let undoStack = [];
 let redoStack = [];         // 上一步退掉的步驟，Ctrl+Y／Ctrl+Shift+Z 下一步；有新的修改就清掉
@@ -409,7 +410,7 @@ function isLight(hex) {
 }
 
 // 畫折線；有箭頭時把線端縮短，避免線穿出箭頭尖端
-function strokeLine(c, pts, color, lw, dash = 'dash', arrow = 'none') {
+function strokeLine(c, pts, color, lw, dash = 'dash', arrow = 'none', opacity = 100) {
   const v = pts.map(p => ({ x:p.x, y:p.y })), n = v.length, hl = lw * 4, heads = [];
   const addHead = (from, i) => {
     const tip = { x:v[i].x, y:v[i].y }, t = Math.atan2(tip.y - from.y, tip.x - from.x);
@@ -420,6 +421,7 @@ function strokeLine(c, pts, color, lw, dash = 'dash', arrow = 'none') {
   if (arrow !== 'none') addHead(pts[n - 2], n - 1);
   if (arrow === 'both') addHead(pts[1], 0);
   c.save();
+  c.globalAlpha = (opacity == null ? 100 : opacity) / 100;   // 線與箭頭一起半透明
   c.strokeStyle = c.fillStyle = color; c.lineWidth = lw;
   c.lineJoin = 'round'; c.lineCap = dash === 'dot' ? 'round' : 'butt';
   c.setLineDash(DASHES[dash].map(d => d * lw));
@@ -531,7 +533,7 @@ function drawSymbol(c, s, r, turn = 0) {
 }
 
 function drawItem(c, it) {
-  if (it.type === 'line') return strokeLine(c, it.pts, it.color, it.width * unit, it.dash, it.arrow);
+  if (it.type === 'line') return strokeLine(c, it.pts, it.color, it.width * unit, it.dash, it.arrow, it.opacity);
   if (it.type === 'symbol') return drawSymbol(c, it, it.size * unit / 2, turn);
   drawText(c, it, it.size * unit);
 }

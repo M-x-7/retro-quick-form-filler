@@ -164,7 +164,7 @@
     <div class="body form">
       <div class="sect">線型</div>
       <table class="ptable" id="lineTable">
-        <thead><tr><th>預覽</th><th>名稱</th><th>快捷鍵</th><th>顏色</th><th>線寬</th><th>線型</th><th>箭頭</th><th></th></tr></thead>
+        <thead><tr><th>預覽</th><th>名稱</th><th>快捷鍵</th><th>顏色</th><th>線寬</th><th>線型</th><th>箭頭</th><th>透明度</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
       <div class="row"><button id="pAddLine">新增線型</button></div>
@@ -182,7 +182,7 @@
       <div class="row"><button id="pAddSym">新增符號</button></div>
       <div class="note">
         標註只能用快捷鍵放；工具列的按鈕是對照表，只有在選取了線或文字時，點按鈕可以把它換成那個線型或文字樣式。<br>
-        線型：按住快捷鍵點照片放點、拖曳手繪，按住期間全部接成同一條線，放開按鍵完成並回到選取。<br>
+        線型：按住快捷鍵點照片放點、拖曳手繪，按住期間全部接成同一條線，放開按鍵完成並回到選取。「透明度」100＝不透明，調低可以畫出不擋住底下照片的線。<br>
         文字：按住快捷鍵點照片放文字，放開按鍵再打字，Shift+Enter 換行、Enter 確定。「對齊」是多行時每一行的對齊方式；選取文字後也能在工具列的樣式區單獨改。描邊「自動」依字色深淺配黑或白。<br>
         符號：按住快捷鍵點照片放置；按住滑鼠拖曳可決定方向（三角形指向拖曳方向；異色半邊、小圓、小三角也跟著轉）。「第二色」用在半邊異色、內含小圓、內含小三角，以及六角形、方形的框內；「描邊粗細」0＝不描邊。<br>
         內文用 Shift+Enter 換行（Enter 是確定），空白就是空白；放上去之後在選取模式雙擊符號可個別修改內文，一樣用 Shift+Enter 換行。<br>
@@ -243,8 +243,8 @@
 <div id="menu"></div>
 
 <!-- 依序載入，順序不能換：頂層程式碼只能呼叫「已經載入」的檔案裡的函式 -->
-<script src="js/core.js?v=2dc05647"></script>
-<script src="js/edit.js?v=5c055349"></script>
+<script src="js/core.js?v=16aadb23"></script>
+<script src="js/edit.js?v=2438af2c"></script>
 <script src="js/word.js?v=015bfece"></script>
 <script src="js/fields.js?v=2acb351d"></script>
 <script src="js/main.js?v=787677e3"></script>

@@ -198,7 +198,7 @@ function finishPoly() {
   poly = null;
   if (pts.length < 2) return drawOverlay();
   pushUndo();
-  items.push({ type:'line', pts, color:settings.color, width:settings.width, dash:settings.dash, arrow:settings.arrow });
+  items.push({ type:'line', pts, color:settings.color, width:settings.width, dash:settings.dash, arrow:settings.arrow, opacity:settings.opacity });
   commit();
 }
 
@@ -504,7 +504,7 @@ function renderTextBar() {
 function presetSample(p) {
   const cv = document.createElement('canvas');
   cv.width = 40; cv.height = 14;
-  strokeLine(cv.getContext('2d'), [{ x:3, y:7 }, { x:37, y:7 }], p.color, 2.5, p.dash, p.arrow);
+  strokeLine(cv.getContext('2d'), [{ x:3, y:7 }, { x:37, y:7 }], p.color, 2.5, p.dash, p.arrow, p.opacity);
   return cv;
 }
 
@@ -528,7 +528,7 @@ function renderPresetBar() {
 
 // 按線型快捷鍵：切換畫新線用的線型
 function applyPreset(p) {
-  ['color', 'width', 'dash', 'arrow'].forEach(k => { settings[k] = p[k]; });
+  ['color', 'width', 'dash', 'arrow', 'opacity'].forEach(k => { settings[k] = p[k] == null && k === 'opacity' ? 100 : p[k]; });
   syncControls();
 }
 
@@ -536,6 +536,7 @@ function applyPreset(p) {
 const LINE_COLS = [
   { k:'name', t:'text', max:12 }, { k:'key', t:'key' }, { k:'color', t:'color' },
   { k:'width', t:'number', min:1, max:15 }, { k:'dash', t:'select', opts:DASH_NAMES }, { k:'arrow', t:'select', opts:ARROW_NAMES },
+  { k:'opacity', t:'number', min:10, max:100 },
 ];
 const SYMBOL_COLS = [
   { k:'name', t:'text', max:12 }, { k:'key', t:'key' }, { k:'shape', t:'select', opts:SHAPE_NAMES },
@@ -685,6 +686,7 @@ $('pOk').onclick = () => {
 // 換掉線型、符號、文字樣式並存起來（設定視窗按確定、匯入設定檔都走這裡）
 function setStyles(lines, syms, texts) {
   presets = lines;
+  presets.forEach(p => { if (p.opacity == null) p.opacity = 100; });   // 舊設定檔沒有透明度＝不透明
   symbols = syms;
   textStyles = texts;
   curSym = Math.min(curSym, Math.max(0, symbols.length - 1));
