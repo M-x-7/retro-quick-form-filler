@@ -187,7 +187,7 @@ function addPhoto(name, im, url, file) {
   if (k < 1) toast(name + ' 過大，已縮小至 ' + Math.round(w * k) + '×' + Math.round(h * k));
   const p = { name, file, url, img:im, w:Math.round(w * k), h:Math.round(h * k), role:SITE_ROLE, items:[], undo:[], dirty:false,
     id:Date.now().toString(36) + Math.random().toString(36).slice(2, 8), fileVer:1,   // id、fileVer：自動暫存用
-    crop:null, rot:0 };   // 裁切範圍、轉向：只改顯示與輸出，原圖與標註座標不動（viewOf）
+    crop:null, rot:0, gray:false };   // 裁切範圍、轉向、黑白：只改顯示與輸出，原圖與標註座標不動（viewOf）
 
   p.thumb = document.createElement('canvas');
   sizeThumb(p);
@@ -572,7 +572,9 @@ function textLines(c, it, px) {
 function render() {
   if (!img) return;
   mctx.setTransform(...vm);   // 標註、照片都用原圖座標畫，由顯示矩陣裁切、轉向
+  if (photos[cur].gray) mctx.filter = 'grayscale(1)';   // 只有照片轉黑白，標註維持原色才看得清楚
   mctx.drawImage(img, 0, 0, photos[cur].w, photos[cur].h);
+  mctx.filter = 'none';
   items.forEach((it, i) => { if (!edit || i !== edit.idx || edit.label) drawItem(mctx, it); });   // 編輯中的文字由輸入框顯示
   mctx.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -829,8 +831,8 @@ function cntText(p, list) {
       .filter(([, c]) => c).map(([n, c]) => n + ' ' + c).join('、') || '尚無標註');
 }
 
-/* 上一步／下一步的紀錄：一般是標註的 JSON 字串；裁切、轉向時是 {items, crop, rot}（顯示方式一起記） */
-const viewStep = () => ({ items:JSON.stringify(items), crop:photos[cur].crop, rot:photos[cur].rot });
+/* 上一步／下一步的紀錄：一般是標註的 JSON 字串；裁切、轉向、黑白時是 {items, crop, rot, gray}（顯示方式一起記） */
+const viewStep = () => ({ items:JSON.stringify(items), crop:photos[cur].crop, rot:photos[cur].rot, gray:photos[cur].gray });
 const snapshotLike = e => typeof e === 'string' ? JSON.stringify(items) : viewStep();
 
 function pushViewUndo() {
@@ -864,7 +866,7 @@ function restoreList(snap) {
 function restoreStep(e) {
   if (typeof e === 'string') items = JSON.parse(e);
   else {
-    Object.assign(photos[cur], { crop:e.crop, rot:e.rot });
+    Object.assign(photos[cur], { crop:e.crop, rot:e.rot, gray:!!e.gray });
     items = JSON.parse(e.items);
     view = { z:1, x:0, y:0 };
     applyView();
@@ -1009,6 +1011,7 @@ function openRoleMenu(p, x, y) {
   act('向右轉 90°', () => rotatePhoto(photos.indexOf(p), 1));
   act('裁切…', () => { switchTo(photos.indexOf(p)); setMode('crop'); });
   if (p.crop) act('取消裁切', () => cropPhoto(photos.indexOf(p), null));
+  act(p.gray ? '取消黑白' : '轉黑白相片', () => grayPhoto(photos.indexOf(p), !p.gray));
   sep('');
   del.textContent = '刪除';
   m.appendChild(del);
@@ -1058,6 +1061,14 @@ function rotatePhoto(i, dir) {
 }
 
 // r：要顯示的範圍（原圖座標）；null 或整張＝取消裁切。框外的標註保留，只是看不到
+// 轉黑白：只改顯示與輸出，原圖不動，隨時可以取消（和裁切、轉向同一組）
+function grayPhoto(i, on) {
+  if (cur !== i) switchTo(i);
+  pushViewUndo();
+  photos[i].gray = on;
+  commit();
+}
+
 function cropPhoto(i, r) {
   if (cur !== i) switchTo(i);
   const p = photos[i];
