@@ -336,9 +336,10 @@ function closeAll() {
 }
 
 /* 照片縮放：view.z＝倍率（1＝整張塞進畫面），view.x/y＝從置中位置平移多少（CSS px）。
-   滾輪以游標為中心縮放、中鍵或右鍵拖曳平移（edit.js），切換照片回到整張 */
+   滾輪以游標為中心縮放、中鍵或右鍵拖曳平移（edit.js），切換照片回到整張。
+   可以縮到比整張更小（ZOOM_MIN）；這時照片比畫面小，layout() 會把它固定置中 */
 let view = { z:1, x:0, y:0 };
-const ZOOM_MAX = 10;
+const ZOOM_MIN = 0.1, ZOOM_MAX = 10;
 const OV_MAX = 4096;   // 疊加層畫布最長邊上限：放很大時改用較低解析度，免得吃光記憶體
 
 function layout() {
@@ -362,7 +363,7 @@ function layout() {
 
 // 以螢幕上的 (cx, cy) 為中心縮放到 z 倍：游標底下那一點縮放後還在游標底下
 function zoomAt(cx, cy, z) {
-  z = Math.max(1, Math.min(ZOOM_MAX, z));
+  z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
   if (!img || z === view.z) return;
   const r = stage.getBoundingClientRect(), f = z / view.z;
   const sx = r.left + r.width / 2, sy = r.top + r.height / 2;   // 照片置中時的中心
