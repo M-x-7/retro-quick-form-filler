@@ -167,14 +167,18 @@ function loadImage(blob) {
 /* PDF 匯入：每頁畫成一張圖片再當一般照片用。瀏覽器沒有把 PDF 轉點陣圖的內建 API，
    所以用 Mozilla pdf.js（vendor/，Apache-2.0）；是 UMD 版，file:// 直接開也載得起來。 */
 const PDF_PX = 2000;        // 每頁長邊幾像素（和 Word 匯出的上限一致，放進文件不會再被縮）
-const PDF_ASK_PAGES = 20;   // 超過這麼多頁先問一聲，免得大檔把瀏覽器卡住
+const PDF_ASK_PAGES = 5;    // 超過這麼多頁先問一聲：論文、手冊那種整本匯進來會很慢又吃記憶體
 const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
 async function pdfToFiles(file) {
   if (!window.pdfjsLib) { alert('找不到 vendor/pdf.min.js，無法匯入 PDF。'); return []; }
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
   const doc = await pdfjsLib.getDocument({ data:new Uint8Array(await file.arrayBuffer()) }).promise;
-  if (doc.numPages > PDF_ASK_PAGES && !confirm(file.name + ' 有 ' + doc.numPages + ' 頁，全部轉成圖片？')) { doc.destroy(); return []; }
+  if (doc.numPages > PDF_ASK_PAGES
+    && !confirm(file.name + ' 有 ' + doc.numPages + ' 頁。\n全部轉成圖片會花一點時間，而且每頁都占記憶體。\n確定要全部匯入嗎？')) {
+    doc.destroy();
+    return [];
+  }
   const base = baseName(file.name), out = [];
   for (let n = 1; n <= doc.numPages; n++) {
     toast('PDF 轉換中…第 ' + n + '／' + doc.numPages + ' 頁');
