@@ -63,7 +63,9 @@ function blobToDataURL(blob) {
 async function saveProject() {
   saveCur();
   const data = { app:PROJECT_APP, version:2, fields:docFields, photos:[] };   // 2＝符號內文用換行字元；舊專案檔還有 title（簡易版面的標題，已移除），讀的時候忽略
-  for (const p of photos) data.photos.push({ name:p.name, role:p.role, items:p.items, crop:p.crop, rot:p.rot, gray:p.gray, image:await blobToDataURL(p.file) });
+  for (const p of photos) data.photos.push({ name:p.name, role:p.role, items:p.items, crop:p.crop, rot:p.rot, gray:p.gray,
+      hi:p.hi ? { rect:p.hi.rect, scale:p.hi.scale, image:p.hi.img.toDataURL('image/png') } : null,   // 裁切後重轉的高解析圖
+      image:await blobToDataURL(p.file) });
   const fname = docName() + '_專案.json';
   downloadBlob(new Blob([JSON.stringify(data)], { type:'application/json' }), fname);
   photos.forEach(p => { p.dirty = false; });
@@ -87,6 +89,7 @@ async function openProject(file) {
     const p = addPhoto(d.name, im, url, blob);
     p.items = d.items || [];
     p.crop = d.crop || null; p.rot = d.rot || 0; p.gray = !!d.gray;   // 舊檔沒有＝整張、沒轉、彩色
+    if (d.hi) p.hi = { rect:d.hi.rect, scale:d.hi.scale, img:(await loadImage(await (await fetch(d.hi.image)).blob())).im };
     if ((data.version || 1) < 2) oldLabels(p.items.filter(it => it.type === 'symbol'));   // 舊檔的符號內文用空白換行
     p.role = d.role || SITE_ROLE;   // 舊專案檔裡的 desc（照片說明，已移除的功能）直接忽略
   }

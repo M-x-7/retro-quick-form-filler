@@ -1,7 +1,8 @@
 // 滑鼠／觸控、畫面平移、網頁內文字輸入框、樣式設定、自訂線型／文字樣式／符號
 
 /* ---------- 指標事件（滑鼠/觸控共用） ---------- */
-function cssToImg() { return main.width / ov.getBoundingClientRect().width; }
+// 一個 css 像素＝多少原圖單位（容許範圍、把手大小都用它）；畫布放大時要把倍率除掉
+function cssToImg() { return main.width / ov.getBoundingClientRect().width / vmScale; }
 
 // 螢幕座標→原圖座標（經過裁切、轉向的顯示矩陣換回去）
 function toImg(e) {

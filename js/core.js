@@ -186,7 +186,9 @@ async function pdfToFiles(file) {
     cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height);   // PDF 沒有背景，先鋪白紙
     await page.render({ canvasContext:cx, viewport:vp }).promise;
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    out.push(new File([blob], base + '_第' + n + '頁.png', { type:'image/png' }));
+    const pageFile = new File([blob], base + '_第' + n + '頁.png', { type:'image/png' });
+    pageFile.pdf = { file, page:n };   // 留著 PDF 來源，裁切後可以只把那一塊重畫成高解析
+    out.push(pageFile);
   }
   doc.destroy();
   return out;
@@ -204,7 +206,7 @@ async function addFiles(files) {
   for (const f of files.filter(q => q.type.startsWith('image/'))) {
     try {
       const { im, url } = await loadImage(f);
-      addPhoto(f.name, im, url, f);
+      addPhoto(f.name, im, url, f).pdf = f.pdf || null;
     } catch (err) {
       failed.push(f.name);
     }
@@ -219,7 +221,8 @@ function addPhoto(name, im, url, file) {
   if (k < 1) toast(name + ' 過大，已縮小至 ' + Math.round(w * k) + '×' + Math.round(h * k));
   const p = { name, file, url, img:im, w:Math.round(w * k), h:Math.round(h * k), role:SITE_ROLE, items:[], undo:[], dirty:false,
     id:Date.now().toString(36) + Math.random().toString(36).slice(2, 8), fileVer:1,   // id、fileVer：自動暫存用
-    crop:null, rot:0, gray:false };   // 裁切範圍、轉向、黑白：只改顯示與輸出，原圖與標註座標不動（viewOf）
+    crop:null, rot:0, gray:false,   // 裁切範圍、轉向、黑白：只改顯示與輸出，原圖與標註座標不動（viewOf）
+    pdf:null, hi:null };   // pdf：這張是 PDF 哪一頁來的（可以重畫）；hi：裁切範圍的高解析替身（refreshHi）
 
   p.thumb = document.createElement('canvas');
   sizeThumb(p);
@@ -604,9 +607,11 @@ function textLines(c, it, px) {
 
 function render() {
   if (!img) return;
+  const ph = photos[cur];
   mctx.setTransform(...vm);   // 標註、照片都用原圖座標畫，由顯示矩陣裁切、轉向
-  if (photos[cur].gray) mctx.filter = 'grayscale(1)';   // 只有照片轉黑白，標註維持原色才看得清楚
-  mctx.drawImage(img, 0, 0, photos[cur].w, photos[cur].h);
+  if (ph.gray) mctx.filter = 'grayscale(1)';   // 只有照片轉黑白，標註維持原色才看得清楚
+  if (ph.hi && mode !== 'crop') mctx.drawImage(ph.hi.img, ph.hi.rect.x, ph.hi.rect.y, ph.hi.rect.w, ph.hi.rect.h);
+  else mctx.drawImage(img, 0, 0, ph.w, ph.h);
   mctx.filter = 'none';
   items.forEach((it, i) => { if (!edit || i !== edit.idx || edit.label) drawItem(mctx, it); });   // 編輯中的文字由輸入框顯示
   mctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -899,10 +904,11 @@ function restoreList(snap) {
 function restoreStep(e) {
   if (typeof e === 'string') items = JSON.parse(e);
   else {
-    Object.assign(photos[cur], { crop:e.crop, rot:e.rot, gray:!!e.gray });
+    Object.assign(photos[cur], { crop:e.crop, rot:e.rot, gray:!!e.gray, hi:null });
     items = JSON.parse(e.items);
     view = { z:1, x:0, y:0 };
     applyView();
+    reHi(photos[cur]);   // 裁切退回／做回之後，高解析替身要跟著重算
   }
   photos[cur].dirty = true;
   sel = -1;
@@ -1063,21 +1069,27 @@ function sizeThumb(p, w = p.w, h = p.h) {
    p.crop＝顯示範圍（原圖座標，null＝整張）、p.rot＝順時針轉了幾個 90°。標註一律存原圖座標，
    畫布（也就是輸出：Word、全部 PNG、複製圖片、縮圖）只畫範圍內、轉好的樣子。裁切模式時顯示整張，方便重框。 */
 let vm = [1, 0, 0, 1, 0, 0], turn = 0;   // 目前照片：原圖座標→畫布座標的矩陣（同 setTransform 的 a～f）、轉了幾度
+let vmScale = 1;   // 矩陣裡含的放大倍率：裁切 PDF 後畫布比原圖座標大幾倍（見 refreshHi）
 
 function viewOf(p) {
   const c = (mode !== 'crop' && p.crop) || { x:0, y:0, w:p.w, h:p.h }, r = p.rot || 0;
-  const m = [[1, 0, 0, 1, -c.x, -c.y], [0, 1, -1, 0, c.h + c.y, -c.x], [-1, 0, 0, -1, c.w + c.x, c.h + c.y], [0, -1, 1, 0, -c.y, c.w + c.x]][r];
-  return { m, w:r % 2 ? c.h : c.w, h:r % 2 ? c.w : c.h, turn:r * Math.PI / 2 };
+  const s = (mode !== 'crop' && p.hi) ? p.hi.scale : 1;   // 有高解析替身時，畫布與矩陣一起放大；原圖座標不動
+  const m = [[1, 0, 0, 1, -c.x, -c.y], [0, 1, -1, 0, c.h + c.y, -c.x], [-1, 0, 0, -1, c.w + c.x, c.h + c.y], [0, -1, 1, 0, -c.y, c.w + c.x]][r]
+    .map(v => v * s);
+  return { m, s, w:Math.round((r % 2 ? c.h : c.w) * s), h:Math.round((r % 2 ? c.w : c.h) * s), turn:r * Math.PI / 2 };
 }
 
 const toDisp = q => ({ x:vm[0] * q.x + vm[2] * q.y + vm[4], y:vm[1] * q.x + vm[3] * q.y + vm[5] });
 // 反過來：畫布座標→原圖座標（矩陣是 90° 的倍數旋轉加平移，行列式為 1）
-const fromDisp = q => { const x = q.x - vm[4], y = q.y - vm[5]; return { x:vm[3] * x - vm[2] * y, y:-vm[1] * x + vm[0] * y }; };
+const fromDisp = q => {   // 反矩陣要除以行列式，矩陣帶放大倍率時才算得對（沒放大時 d===1，跟以前一樣）
+  const d = vm[0] * vm[3] - vm[1] * vm[2], x = q.x - vm[4], y = q.y - vm[5];
+  return { x:(vm[3] * x - vm[2] * y) / d, y:(-vm[1] * x + vm[0] * y) / d };
+};
 
 // 依目前照片的顯示方式設定畫布大小、矩陣與縮圖比例
 function applyView() {
   const p = photos[cur], v = viewOf(p);
-  vm = v.m; turn = v.turn;
+  vm = v.m; turn = v.turn; vmScale = v.s;
   main.width = v.w; main.height = v.h;
   sizeThumb(p, v.w, v.h);
   layout();
@@ -1094,6 +1106,35 @@ function rotatePhoto(i, dir) {
 }
 
 // r：要顯示的範圍（原圖座標）；null 或整張＝取消裁切。框外的標註保留，只是看不到
+/* 裁切 PDF 轉來的照片後，從 PDF 只把裁切那一塊重畫成長邊 PDF_PX 的高解析圖。
+   邏輯座標（p.w/p.h、標註、unit）完全不動，只有畫布連同顯示矩陣放大 scale 倍，
+   所以標註不用換算、上一步不會錯亂、線寬外觀也一樣。 */
+async function refreshHi(p) {
+  p.hi = null;
+  if (!p.pdf || !p.crop || !window.pdfjsLib) return;
+  const c = p.crop, s = PDF_PX / Math.max(c.w, c.h);
+  if (s <= 1.01) return;   // 裁得不多，原本的解析度就夠
+  try {
+    const doc = await pdfjsLib.getDocument({ data:new Uint8Array(await p.pdf.file.arrayBuffer()) }).promise;
+    const page = await doc.getPage(p.pdf.page);
+    const v1 = page.getViewport({ scale:1 });
+    const vp = page.getViewport({ scale:PDF_PX / Math.max(v1.width, v1.height) * s });
+    const cv = document.createElement('canvas'), cx = cv.getContext('2d');
+    cv.width = Math.round(c.w * s); cv.height = Math.round(c.h * s);
+    cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext:cx, viewport:vp, transform:[1, 0, 0, 1, -c.x * s, -c.y * s] }).promise;
+    doc.destroy();
+    p.hi = { img:cv, rect:{ x:c.x, y:c.y, w:c.w, h:c.h }, scale:s };
+    toast('裁切範圍已重新轉檔：' + cv.width + '×' + cv.height);
+  } catch (err) { p.hi = null; }
+}
+
+// 裁切或退回上一步之後重算高解析替身；畫面先用原本的解析度顯示，轉好再換上去
+function reHi(p) {
+  if (!p.pdf) { p.hi = null; return; }
+  refreshHi(p).then(() => { if (photos[cur] === p) { applyView(); commit(); } });
+}
+
 // 轉黑白：只改顯示與輸出，原圖不動，隨時可以取消（和裁切、轉向同一組）
 function grayPhoto(i, on) {
   if (cur !== i) switchTo(i);
@@ -1107,7 +1148,9 @@ function cropPhoto(i, r) {
   const p = photos[i];
   pushViewUndo();
   p.crop = r && (r.x > 0 || r.y > 0 || r.w < p.w || r.h < p.h) ? r : null;
+  p.hi = null;
   view = { z:1, x:0, y:0 };
   applyView();
   commit();
+  reHi(p);   // PDF 來的照片：把裁切那一塊重新轉成高解析
 }
