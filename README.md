@@ -16,6 +16,7 @@
 3. 填好欄位，按「產生 .docx」。
 
 要放照片的話，先用「照片」匯入（可多選、可拖曳進視窗、可 Ctrl+V 貼上），在照片清單按右鍵設定照片的用途。
+也可以直接匯入 **PDF**：每一頁會轉成一張長邊 2000px 的圖片，之後就當一般照片標註、放進文件。
 清單裡單擊選取、Ctrl+單擊多選，按 Delete 刪除，拖曳可以排序；排錯或刪錯按 Ctrl+Z 退回來。
 工具列最前面的「使用說明」裡有完整的操作列表。
 
@@ -137,3 +138,6 @@
 ## 授權
 
 [MIT](LICENSE)：可以自由使用、修改、散布，包括商業用途，只要保留著作權聲明。
+
+PDF 匯入用到 [Mozilla pdf.js](https://github.com/mozilla/pdf.js)（Apache-2.0），檔案在 `vendor/`，授權見 [vendor/LICENSE-pdfjs.txt](vendor/LICENSE-pdfjs.txt)。
+它是隨專案一起放著的，執行時不會連外網。

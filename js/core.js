@@ -164,13 +164,44 @@ function loadImage(blob) {
   });
 }
 
+/* PDF 匯入：每頁畫成一張圖片再當一般照片用。瀏覽器沒有把 PDF 轉點陣圖的內建 API，
+   所以用 Mozilla pdf.js（vendor/，Apache-2.0）；是 UMD 版，file:// 直接開也載得起來。 */
+const PDF_PX = 2000;        // 每頁長邊幾像素（和 Word 匯出的上限一致，放進文件不會再被縮）
+const PDF_ASK_PAGES = 20;   // 超過這麼多頁先問一聲，免得大檔把瀏覽器卡住
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+
+async function pdfToFiles(file) {
+  if (!window.pdfjsLib) { alert('找不到 vendor/pdf.min.js，無法匯入 PDF。'); return []; }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({ data:new Uint8Array(await file.arrayBuffer()) }).promise;
+  if (doc.numPages > PDF_ASK_PAGES && !confirm(file.name + ' 有 ' + doc.numPages + ' 頁，全部轉成圖片？')) { doc.destroy(); return []; }
+  const base = baseName(file.name), out = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    toast('PDF 轉換中…第 ' + n + '／' + doc.numPages + ' 頁');
+    const page = await doc.getPage(n);
+    const v1 = page.getViewport({ scale:1 });
+    const vp = page.getViewport({ scale:PDF_PX / Math.max(v1.width, v1.height) });
+    const c = document.createElement('canvas'), cx = c.getContext('2d');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height);   // PDF 沒有背景，先鋪白紙
+    await page.render({ canvasContext:cx, viewport:vp }).promise;
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    out.push(new File([blob], base + '_第' + n + '頁.png', { type:'image/png' }));
+  }
+  doc.destroy();
+  return out;
+}
+
 async function addFiles(files) {
   files = [...files];
   const proj = files.find(f => /\.json$/i.test(f.name));
   if (proj) return openProject(proj);
-  const list = files.filter(f => f.type.startsWith('image/'));
   const first = photos.length, failed = [];
-  for (const f of list) {
+  for (const f of files.filter(isPdf)) {   // PDF 先轉成一頁一張的圖片，接著就跟照片一樣處理
+    try { files.push(...await pdfToFiles(f)); }
+    catch (err) { failed.push(f.name); }
+  }
+  for (const f of files.filter(q => q.type.startsWith('image/'))) {
     try {
       const { im, url } = await loadImage(f);
       addPhoto(f.name, im, url, f);

@@ -75,7 +75,7 @@ document.addEventListener('copy', e => {
 // Ctrl+V 貼上圖片（截圖、從其他程式複製的圖）＝新增一張照片；複製的標註＝貼到目前照片；輸入框裡貼上照常是貼文字
 document.addEventListener('paste', e => {
   if (document.querySelector('.modal.show') || (e.target instanceof Element && e.target.matches(TYPING))) return;
-  const list = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+  const list = [...e.clipboardData.files].filter(f => f.type.startsWith('image/') || isPdf(f));
   if (!list.length) {
     const t = e.clipboardData.getData('text/plain');
     if (img && t.startsWith(CLIP_TAG)) { e.preventDefault(); pasteItem(t); }
@@ -83,7 +83,9 @@ document.addEventListener('paste', e => {
   }
   e.preventDefault();
   const d = new Date(), stamp = pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
-  addFiles(list.map((f, i) => new File([f], '貼上_' + stamp + (list.length > 1 ? '_' + (i + 1) : '') + '.' + f.type.slice(6), { type:f.type })));
+  // 貼上的圖片沒有檔名，自己取一個；PDF 是從檔案總管複製來的，本來就有名字，原樣留著
+  addFiles(list.map((f, i) => isPdf(f) ? f
+    : new File([f], '貼上_' + stamp + (list.length > 1 ? '_' + (i + 1) : '') + '.' + f.type.slice(6), { type:f.type })));
 });
 
 window.addEventListener('beforeunload', e => {

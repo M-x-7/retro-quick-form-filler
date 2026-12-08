@@ -16,8 +16,8 @@
       <button id="bHelp" title="這個網頁的操作方式">使用說明</button>
     </fieldset>
     <fieldset><legend>檔案</legend>
-      <label class="btn" for="file" tabindex="0" title="匯入照片（可多張）">照片</label>
-      <input type="file" id="file" accept="image/*" multiple hidden>
+      <label class="btn" for="file" tabindex="0" title="匯入照片或 PDF（可多張；PDF 一頁轉成一張圖片）">照片</label>
+      <input type="file" id="file" accept="image/*,.pdf,application/pdf" multiple hidden>
       <label class="btn" for="projFile" tabindex="0" title="開啟專案檔">開啟</label>
       <input type="file" id="projFile" accept=".json,application/json" hidden>
       <button id="bSaveProj" title="儲存專案檔（Ctrl+S）">儲存</button>
@@ -101,7 +101,7 @@
     <div class="body form help">
       <div class="sect">基本流程</div>
       <ol>
-        <li>按「照片」匯入照片（可多選、拖曳進視窗、Ctrl+V 貼上截圖）；不放照片也可以直接填文件。</li>
+        <li>按「照片」匯入照片或 PDF（可多選、拖曳進視窗、Ctrl+V 貼上截圖）；PDF 會一頁轉成一張圖片。不放照片也可以直接填文件。</li>
         <li>按住快捷鍵在照片上標註；在照片清單按右鍵設定照片的用途。</li>
         <li>按「匯出 Word…」選擇範本、填欄位，按「產生 .docx」。</li>
         <li>按「儲存」把照片、標註、欄位存成專案檔，之後用「開啟」繼續編輯。</li>
@@ -242,11 +242,13 @@
 
 <div id="menu"></div>
 
+<!-- PDF 匯入用：Mozilla pdf.js（Apache-2.0，授權見 vendor/LICENSE-pdfjs.txt）。UMD 版，file:// 直接開也載得起來 -->
+<script src="vendor/pdf.min.js?v=a4641a26"></script>
 <!-- 依序載入，順序不能換：頂層程式碼只能呼叫「已經載入」的檔案裡的函式 -->
-<script src="js/core.js?v=16aadb23"></script>
+<script src="js/core.js?v=5846443b"></script>
 <script src="js/edit.js?v=2438af2c"></script>
 <script src="js/word.js?v=015bfece"></script>
 <script src="js/fields.js?v=2acb351d"></script>
-<script src="js/main.js?v=787677e3"></script>
+<script src="js/main.js?v=da817370"></script>
 </body>
 </html>
