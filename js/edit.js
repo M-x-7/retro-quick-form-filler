@@ -665,7 +665,7 @@ document.querySelectorAll('.openPresets').forEach(b => b.onclick = () => {
   fillTables(presets, symbols, textStyles);
   showModal('dlgPresets', true);
 });
-$('pAddLine').onclick = () => addRow('line', { name:'新線型', key:'', color:settings.color, width:settings.width, dash:settings.dash, arrow:settings.arrow });
+$('pAddLine').onclick = () => addRow('line', { name:'新線型', key:'', color:settings.color, width:settings.width, dash:settings.dash, arrow:settings.arrow, opacity:100 });
 $('pAddSym').onclick = () => addRow('symbol', { name:'新符號', key:'', shape:'circle', fill:'solid', color:settings.color, color2:'#ffffff',
   stroke:settings.color, strokeW:3, size:120, label:'' });
 $('pAddText').onclick = () => addRow('tstyle', { name:'新文字', key:'', color:settings.color, size:28, stroke:'auto', box:'none', align:'left' });
