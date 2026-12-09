@@ -300,7 +300,7 @@ function paraTexts(doc) {
 
 /* ---------- 範本設定表：第一列只寫「範本設定」，第二列是欄名（欄位、類型、選項、預設值、必填，順序不拘），之後一列一個欄位 ---------- */
 const SETTINGS_TITLE = '範本設定';
-const FIELD_TYPES = ['文字', '多行', '數字', '月日', '流水號', '選項', '對照'];
+const FIELD_TYPES = ['文字', '數字', '月日', '流水號', '選項', '對照'];   // 「多行」已移除：文字欄位本來就能換行
 const childrenOf = (el, tag) => [...el.children].filter(n => n.localName === tag);
 // 段落之間、格子裡的 Shift+Enter（<w:br/>）都算換行
 const cellText = tc => [...tc.getElementsByTagNameNS(NS.w, 'p')]

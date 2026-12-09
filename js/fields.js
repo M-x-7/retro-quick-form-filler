@@ -13,7 +13,7 @@ const parseOpts = s => (s || '').split(/[\/／\n]/).map(x => x.trim()).filter(Bo
 });
 
 /* ---------- 範本設定表的欄位規則（word.js parseSettings 讀出來放在 template.defs） ----------
-   {name, type: 文字|多行|數字|月日|流水號|選項|對照, opts, def, req, cands}；cands＝候選文字，一行一句，▾ 選單直接挑
+   {name, type: 文字|數字|月日|流水號|選項|對照, opts, def, req, cands}；cands＝候選文字，一行一句，▾ 選單直接挑
    預設值以 = 開頭＝公式：保留 {名稱} 原樣、匯出時才展開，引用的欄位改了會跟著變；
    不是 = 開頭就在開對話框帶入的當下展開成固定文字（例 建立日期 {今天}）。 */
 const LIVE = /^[=＝]/;
