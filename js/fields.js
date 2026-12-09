@@ -362,14 +362,19 @@ function renderFields() {
     row(name);
     const cell = document.createElement('div'), line = document.createElement('div');
     cell.className = 'fcell'; line.className = 'row';
-    const el = document.createElement(type === '多行' ? 'textarea' : 'input');
-    if (el.tagName === 'TEXTAREA') el.rows = 3; else el.type = 'text';
+    // 文字欄位本來就能換行（rows 跟著換行數走）；只有數字、月日是單行輸入格
+    const multi = type !== '數字' && type !== '月日';
+    const el = document.createElement(multi ? 'textarea' : 'input');
+    if (!multi) el.type = 'text';
     el.value = docFields[name] || '';
+    const fitRows = () => { el.rows = el.value.split('\n').length; };   // 一列起跳，每多一個換行多一列
+    if (multi) fitRows();
     const isDate = type === '月日';
     const changed = () => {
       if (isDate) dateDigits(el);
       else if (type === '數字') onlyDigits(el);
       docFields[name] = el.value;
+      if (multi) fitRows();
       markDirty();
       refresh();
     };

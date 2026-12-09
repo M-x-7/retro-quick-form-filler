@@ -148,6 +148,8 @@ textarea { resize:vertical; line-height:1.5; }
 #menu .palette .swatch.on { outline:2px solid var(--accent); outline-offset:1px; }
 .fmenu { width:30px; min-width:30px; padding:0; }
 .fgrid .row > input, .fgrid .row > textarea { flex:1; min-width:0; }
+/* 欄位的 textarea：高度由 rows 跟著換行數走，所以不給手動拖；不自動折行，長句像單行輸入格一樣左右捲 */
+.fgrid .row > textarea { resize:none; white-space:pre; overflow:hidden; }
 .fgrid .row > select { max-width:100%; }
 /* 流水號欄位：日期 8 碼 ＋ 流水號 N 碼 ＋ 加減鈕 */
 .fgrid .row > .c-head { flex:0 1 11em; }
