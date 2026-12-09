@@ -266,7 +266,20 @@ const REQ_MARK = /\s*[*＊]$/, REQ_DECL = /^必填[:：]/;
 const phName = raw => raw.replace(REQ_MARK, '');   // 標記去掉必填記號才是欄位名
 const SITE_PH = new RegExp('^' + SITE_ROLE + '(?:[:：](\\d+))?$');   // {{照片}}／{{照片:3}}（每列張數）
 const isImageField = name => name.startsWith('圖:') || SITE_PH.test(name);
-const TPL_IMG_MAX_H = 10000, SITE_IMG_MAX_H = 7000;   // 圖片高度上限（twip）
+/* w:pPr 底下的元素有固定順序，插錯位置 Word 會視為壞檔。這裡列到我們會動到的為止 */
+const PPR_ORDER = ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl', 'numPr',
+  'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct',
+  'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd', 'snapToGrid', 'spacing', 'ind',
+  'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment',
+  'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'];
+
+// 換掉（沒有就新增）w:pPr 裡的某個設定，並插在合法的位置
+function setPPr(pr, tag, attrs) {
+  [...pr.children].filter(n => n.localName === tag).forEach(n => n.remove());
+  const el = pr.ownerDocument.createElementNS(NS.w, 'w:' + tag), i = PPR_ORDER.indexOf(tag);
+  for (const k in attrs) el.setAttributeNS(NS.w, 'w:' + k, attrs[k]);
+  pr.insertBefore(el, [...pr.children].find(n => PPR_ORDER.indexOf(n.localName) > i) || null);
+}
 
 // 讀取 zip：Word 存檔用 DEFLATE 壓縮，用瀏覽器內建的 DecompressionStream 解壓
 async function readZip(buf) {
@@ -391,6 +404,13 @@ function fragment(doc, xml) {
   return [...new DOMParser().parseFromString(wrap, 'application/xml').documentElement.childNodes].map(n => doc.importNode(n, true));
 }
 
+// 版面可用高度（twip）：頁高扣掉上下邊界。以前是寫死的常數，換個紙張大小或邊界就不準
+function contentHeight(doc) {
+  const g = (tag, attr) => +(doc.getElementsByTagNameNS(NS.w, tag)[0]?.getAttributeNS(NS.w, attr) || 0);
+  const h = g('pgSz', 'h') || PAGE.h;
+  return Math.max(2000, h - (g('pgMar', 'top') || PAGE.margin) - (g('pgMar', 'bottom') || PAGE.margin));
+}
+
 // 段落可用寬度（twip）：在表格儲存格內取儲存格寬，否則取版面寬
 function availWidth(p, doc) {
   for (let n = p.parentNode; n; n = n.parentNode) {
@@ -455,7 +475,7 @@ async function buildFromTemplate() {
     const site = name.match(SITE_PH);
     if (!site) {
       const same = photos.map((q, i) => i).filter(i => photos[i].role === name.slice(2));
-      const maxH = TPL_IMG_MAX_H / Math.max(1, same.length);   // 同一個用途有多張時平分高度，避免擠出版面
+      const maxH = contentHeight(doc) / Math.max(1, same.length);   // 同一個用途有多張時平分高度，避免擠出版面
       for (const [k, i] of same.entries()) {
         if (k) p.append(...fragment(doc, '<w:r><w:br/></w:r>'));
         p.append(...fragment(doc, drawing(await addImage(i), avail, maxH).xml));   // {{圖:名稱}} 的照片維持與文字排列
@@ -466,18 +486,29 @@ async function buildFromTemplate() {
     const list = photos.map((q, i) => i).filter(i => photos[i].role === SITE_ROLE);
     if (!list.length) continue;
     const COLS = Math.max(1, +site[1] || 2), pad = 57, colW = Math.floor(avail / COLS);
+    const maxH = Math.floor(contentHeight(doc) / 2);   // 一頁至少放得下兩列
+    const ser = new XMLSerializer();
+    /* 儲存格裡的段落沿用範本那一段的 pPr（字體、行距、縮排都保住），再疊上排版必要的設定。
+       此時 p 已經只剩 pPr，直接複製就是乾淨的空段落 */
+    const cellPara = (dxml, lineH) => {
+      const cp = p.cloneNode(true);
+      let pr = cp.getElementsByTagNameNS(NS.w, 'pPr')[0];
+      if (!pr) { pr = doc.createElementNS(NS.w, 'w:pPr'); cp.insertBefore(pr, cp.firstChild); }
+      if (lineH) setPPr(pr, 'spacing', { line:lineH, lineRule:'exact' });   // 浮動圖不佔高度，撐出圖高
+      else setPPr(pr, 'jc', { val:'center' });
+      cp.append(...fragment(doc, dxml));
+      return ser.serializeToString(cp);
+    };
     let rows = '';
     for (let r = 0; r < list.length; r += COLS) {
       let cells = '';
       for (let c = 0; c < COLS; c++) {
         const i = list[r + c];
-        let inner = '<w:p/>';
+        let inner = ser.serializeToString(p.cloneNode(true));   // 空格子也沿用範本的段落格式
         if (i !== undefined) {
           const inW = colW - pad * 2, wrap = settings.siteWrap, float = wrap !== 'inline';
-          const d = drawing(await addImage(i), inW, SITE_IMG_MAX_H, wrap, inW);
-          inner = float
-            ? '<w:p><w:pPr><w:spacing w:line="' + d.h + '" w:lineRule="exact"/></w:pPr>' + d.xml + '</w:p>'
-            : '<w:p><w:pPr><w:jc w:val="center"/></w:pPr>' + d.xml + '</w:p>';
+          const d = drawing(await addImage(i), inW, maxH, wrap, inW);
+          inner = cellPara(d.xml, float ? d.h : 0);
         }
         cells += '<w:tc><w:tcPr><w:tcW w:w="' + colW + '" w:type="dxa"/></w:tcPr>' + inner + '</w:tc>';
       }
