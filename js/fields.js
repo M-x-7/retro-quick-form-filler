@@ -84,6 +84,22 @@ function syncAutoBoxes() {
 }
 
 // 開匯出對話框時把還沒填的欄位帶入預設值；選項欄位沒選過（或選的已不在選項裡）就用第一個
+/* 換範本時整理填寫值：舊範本留下來的值會蓋掉新範本的規則（使用者回報換到範例範本後，
+   標題還是網修單範本的「申請{新網編}{事件地點}{種類}」）。
+   - 新範本沒有的欄位直接刪掉，免得舊值還被公式引用到
+   - 預設值是公式（= 開頭）的欄位一律重套成新範本的：公式是範本的規則，不是使用者輸入
+   - 其餘（使用者自己打的一般文字）保留，更新同一份範本的新版時才不會白填 */
+function resetForTemplate() {
+  if (!template) return;
+  const keep = new Set([...allFields(), ...template.fields]);   // template.fields 才有勾選框
+  for (const name of Object.keys(docFields)) if (!keep.has(name)) delete docFields[name];
+  for (const name of allFields()) {
+    const d = defOf(name);
+    if (d && d.def && LIVE.test(d.def)) docFields[name] = d.def.replace(LIVE, '');
+  }
+  applyFieldDefaults();
+}
+
 function applyFieldDefaults() {
   let changed = false;
   for (const name of allFields()) {

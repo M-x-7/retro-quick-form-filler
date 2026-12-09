@@ -519,6 +519,7 @@ async function setTemplate(name, buf) {
   if (!main) throw new Error('找不到 word/document.xml');
   const doc = new DOMParser().parseFromString(new TextDecoder().decode(main.data), 'application/xml');
   template = { name, files, ...templateFields(doc) };
+  resetForTemplate();   // 舊範本留下的填寫值不能蓋掉新範本的規則
 }
 
 $('tplFile').onchange = async e => {
