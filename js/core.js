@@ -189,6 +189,7 @@ async function pdfToFiles(file) {
     return [];
   }
   const base = baseName(file.name), out = [];
+  const pdfId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // 同一份 PDF 的每一頁共用
   try {
   for (let n = 1; n <= doc.numPages; n++) {
     progress('轉換 ' + file.name + '：第 ' + n + '／' + doc.numPages + ' 頁', (n - 1) / doc.numPages);
@@ -201,7 +202,7 @@ async function pdfToFiles(file) {
     await page.render({ canvasContext:cx, viewport:vp }).promise;
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
     const pageFile = new File([blob], base + '_第' + n + '頁.png', { type:'image/png' });
-    pageFile.pdf = { file, page:n };   // 留著 PDF 來源，裁切後可以只把那一塊重畫成高解析
+    pageFile.pdf = { file, page:n, id:pdfId };   // 留著 PDF 來源，裁切後可以只把那一塊重畫成高解析
     out.push(pageFile);
     progress('轉換 ' + file.name + '：第 ' + n + '／' + doc.numPages + ' 頁', n / doc.numPages);
   }
@@ -1141,7 +1142,7 @@ async function refreshHi(p) {
     doc.destroy();
     p.hi = { img:cv, rect:{ x:c.x, y:c.y, w:c.w, h:c.h }, scale:s };
     toast('裁切範圍已重新轉檔：' + cv.width + '×' + cv.height);
-  } catch (err) { p.hi = null; }
+  } catch (err) { p.hi = null; toast('這張的 PDF 來源讀不到，裁切範圍維持原本的解析度'); }
 }
 
 // 裁切或退回上一步之後重算高解析替身；畫面先用原本的解析度顯示，轉好再換上去

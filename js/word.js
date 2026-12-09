@@ -62,10 +62,15 @@ function blobToDataURL(blob) {
 
 async function saveProject() {
   saveCur();
-  const data = { app:PROJECT_APP, version:2, fields:docFields, photos:[] };   // 2＝符號內文用換行字元；舊專案檔還有 title（簡易版面的標題，已移除），讀的時候忽略
-  for (const p of photos) data.photos.push({ name:p.name, role:p.role, items:p.items, crop:p.crop, rot:p.rot, gray:p.gray,
+  const data = { app:PROJECT_APP, version:2, fields:docFields, photos:[], pdfs:{} };   // 2＝符號內文用換行字元；舊專案檔還有 title（簡易版面的標題，已移除），讀的時候忽略
+  for (const p of photos) {
+    // PDF 轉來的照片：把 PDF 本體也存進去（同一份只存一次），重開專案才改得了裁切還能重轉高解析
+    if (p.pdf && !data.pdfs[p.pdf.id]) data.pdfs[p.pdf.id] = await blobToDataURL(p.pdf.file);
+    data.photos.push({ name:p.name, role:p.role, items:p.items, crop:p.crop, rot:p.rot, gray:p.gray,
+      pdf:p.pdf ? { id:p.pdf.id, page:p.pdf.page } : null,
       hi:p.hi ? { rect:p.hi.rect, scale:p.hi.scale, image:p.hi.img.toDataURL('image/png') } : null,   // 裁切後重轉的高解析圖
       image:await blobToDataURL(p.file) });
+  }
   const fname = docName() + '_專案.json';
   downloadBlob(new Blob([JSON.stringify(data)], { type:'application/json' }), fname);
   photos.forEach(p => { p.dirty = false; });
@@ -83,12 +88,17 @@ async function openProject(file) {
   if (photos.length && !confirm('開啟專案會關閉目前所有照片，確定嗎？')) return;
   closeAll();
   docFields = data.fields || {};
+  const pdfFiles = {};   // id → File，同一份 PDF 的多頁共用一個
+  for (const [id, url] of Object.entries(data.pdfs || {})) {
+    pdfFiles[id] = new File([await (await fetch(url)).blob()], id + '.pdf', { type:'application/pdf' });
+  }
   for (const d of data.photos) {
     const blob = await (await fetch(d.image)).blob();
     const { im, url } = await loadImage(blob);
     const p = addPhoto(d.name, im, url, blob);
     p.items = d.items || [];
     p.crop = d.crop || null; p.rot = d.rot || 0; p.gray = !!d.gray;   // 舊檔沒有＝整張、沒轉、彩色
+    if (d.pdf && pdfFiles[d.pdf.id]) p.pdf = { id:d.pdf.id, page:d.pdf.page, file:pdfFiles[d.pdf.id] };
     if (d.hi) p.hi = { rect:d.hi.rect, scale:d.hi.scale, img:(await loadImage(await (await fetch(d.hi.image)).blob())).im };
     if ((data.version || 1) < 2) oldLabels(p.items.filter(it => it.type === 'symbol'));   // 舊檔的符號內文用空白換行
     p.role = d.role || SITE_ROLE;   // 舊專案檔裡的 desc（照片說明，已移除的功能）直接忽略
@@ -578,28 +588,36 @@ idb('readonly', s => s.get('template'))
    每 15 秒看一次（使用者指定），有變動才寫進 IndexedDB：session＝欄位、照片清單（名稱、用途、標註），photo:<id>＝照片檔（換了才重寫）。
    下次開啟時，上次還有沒存的改動（同關頁面時的提醒）就問要不要還原。啟動時問完才開始存，免得空白畫面先把暫存蓋掉。 */
 const SESSION_KEY = 'session';
-let autosaveReady = false, autosaving = false, savedSession = '', savedFiles = {};   // savedFiles：id → 已存的 fileVer
+let autosaveReady = false, autosaving = false, savedSession = '', savedFiles = {}, savedPdfs = {};   // savedFiles：id → 已存的 fileVer；savedPdfs：已存過的 PDF id
 
 function sessionData() {
   saveCur();
   return { fields:docFields, cur, unsaved:photos.some(p => p.dirty),
-    photos:photos.map(p => ({ id:p.id, name:p.name, role:p.role, items:p.items, crop:p.crop, rot:p.rot, gray:p.gray })) };
+    photos:photos.map(p => ({ id:p.id, name:p.name, role:p.role, items:p.items, crop:p.crop, rot:p.rot, gray:p.gray,
+      pdf:p.pdf ? { id:p.pdf.id, page:p.pdf.page } : null })) };
 }
 
 async function autosave() {
   const data = sessionData(), json = JSON.stringify(data);
   const files = photos.filter(p => savedFiles[p.id] !== p.fileVer);
   const gone = Object.keys(savedFiles).filter(id => !photos.some(p => p.id === id));
-  if (json === savedSession && !files.length && !gone.length) return;
+  const live = new Set(photos.filter(p => p.pdf).map(p => p.pdf.id));
+  const pdfNew = [...live].filter(id => !savedPdfs[id]).map(id => photos.find(p => p.pdf && p.pdf.id === id).pdf);
+  const pdfGone = Object.keys(savedPdfs).filter(id => !live.has(id));
+  if (json === savedSession && !files.length && !gone.length && !pdfNew.length && !pdfGone.length) return;
   const vers = files.map(p => [p.id, p.fileVer]);
   await idb('readwrite', s => {
     files.forEach(p => s.put(p.file, 'photo:' + p.id));
     gone.forEach(id => s.delete('photo:' + id));
+    pdfNew.forEach(d => s.put(d.file, 'pdf:' + d.id));
+    pdfGone.forEach(id => s.delete('pdf:' + id));
     return s.put(data, SESSION_KEY);
   });
   savedSession = json;
   vers.forEach(([id, v]) => { savedFiles[id] = v; });
   gone.forEach(id => delete savedFiles[id]);
+  pdfNew.forEach(d => { savedPdfs[d.id] = 1; });
+  pdfGone.forEach(id => delete savedPdfs[id]);
 }
 
 setInterval(() => {
@@ -617,6 +635,10 @@ async function restoreSession(d) {
     const { im, url } = await loadImage(blob);
     const p = addPhoto(sp.name, im, url, blob);
     Object.assign(p, { id:sp.id, items:sp.items || [], role:sp.role || SITE_ROLE, crop:sp.crop || null, rot:sp.rot || 0, gray:!!sp.gray, dirty:true });   // 還原的還沒存成專案檔
+    if (sp.pdf) {
+      const pf = await idb('readonly', s => s.get('pdf:' + sp.pdf.id));
+      if (pf) { p.pdf = { id:sp.pdf.id, page:sp.pdf.page, file:pf }; savedPdfs[sp.pdf.id] = 1; }
+    }
     savedFiles[p.id] = p.fileVer;
   }
   renumber();
