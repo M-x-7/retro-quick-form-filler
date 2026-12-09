@@ -164,6 +164,15 @@ function loadImage(blob) {
   });
 }
 
+// 長時間工作的進度列；frac 傳 null 就收起來
+function progress(text, frac) {
+  const el = $('prog');
+  if (frac === null) return el.classList.remove('show');
+  el.querySelector('.ptext').textContent = text;
+  el.querySelector('.pbar i').style.width = Math.round(frac * 100) + '%';
+  el.classList.add('show');
+}
+
 /* PDF 匯入：每頁畫成一張圖片再當一般照片用。瀏覽器沒有把 PDF 轉點陣圖的內建 API，
    所以用 Mozilla pdf.js（vendor/，Apache-2.0）；是 UMD 版，file:// 直接開也載得起來。 */
 const PDF_PX = 2000;        // 每頁長邊幾像素（和 Word 匯出的上限一致，放進文件不會再被縮）
@@ -180,8 +189,9 @@ async function pdfToFiles(file) {
     return [];
   }
   const base = baseName(file.name), out = [];
+  try {
   for (let n = 1; n <= doc.numPages; n++) {
-    toast('PDF 轉換中…第 ' + n + '／' + doc.numPages + ' 頁');
+    progress('轉換 ' + file.name + '：第 ' + n + '／' + doc.numPages + ' 頁', (n - 1) / doc.numPages);
     const page = await doc.getPage(n);
     const v1 = page.getViewport({ scale:1 });
     const vp = page.getViewport({ scale:PDF_PX / Math.max(v1.width, v1.height) });
@@ -193,8 +203,9 @@ async function pdfToFiles(file) {
     const pageFile = new File([blob], base + '_第' + n + '頁.png', { type:'image/png' });
     pageFile.pdf = { file, page:n };   // 留著 PDF 來源，裁切後可以只把那一塊重畫成高解析
     out.push(pageFile);
+    progress('轉換 ' + file.name + '：第 ' + n + '／' + doc.numPages + ' 頁', n / doc.numPages);
   }
-  doc.destroy();
+  } finally { progress('', null); doc.destroy(); }
   return out;
 }
 
