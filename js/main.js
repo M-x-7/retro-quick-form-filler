@@ -88,6 +88,12 @@ document.addEventListener('paste', e => {
     : new File([f], '貼上_' + stamp + (list.length > 1 ? '_' + (i + 1) : '') + '.' + f.type.slice(6), { type:f.type })));
 });
 
+/* 安裝成 App 與離線使用：只有從 http(s) 開（GitHub Pages）才有 service worker。
+   直接開 index.html 時 location.protocol 是 file:，瀏覽器沒有這個 API，跳過就好。 */
+if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { /* 註冊失敗就當一般網頁用 */ }));
+}
+
 window.addEventListener('beforeunload', e => {
   if (photos.some(p => p.dirty)) { e.preventDefault(); e.returnValue = ''; }
 });
